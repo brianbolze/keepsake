@@ -40,7 +40,11 @@ import {
   splitPost,
 } from "@/lib/format";
 import { browse, facets, groupItems, scopeLabel } from "@/lib/library-view";
-import { useDebounced, useLibraryView } from "@/lib/use-library-view";
+import {
+  useDebounced,
+  useLibraryView,
+  useWhenNear,
+} from "@/lib/use-library-view";
 
 const SIDEBAR_TOPICS = 12;
 const filterLabels = {
@@ -230,6 +234,13 @@ export function KeepsakeLibrary() {
     [items, kind, filters, activeQuery, sort],
   );
   const groups = useMemo(() => groupItems(results, group), [results, group]);
+  const hasMore = groups.some(({ items: members }) => members.length > visible);
+  // Ungrouped, reaching the bottom loads the next page. Grouped, "more" grows every
+  // group above the fold at once, so that stays an explicit click.
+  const moreRef = useWhenNear<HTMLDivElement>(ui.showMore, {
+    enabled: hasMore && group === "none",
+    key: `${visible}:${results.length}`,
+  });
   // The topic is shown as the page heading, so it isn't repeated as a chip.
   const chipFilters = Object.entries(filters).filter(
     ([key, value]) => value !== "all" && key !== "topic",
@@ -620,8 +631,8 @@ export function KeepsakeLibrary() {
             )}
           </div>
         )}
-        {groups.some(({ items: members }) => members.length > visible) && (
-          <div className="more">
+        {hasMore && (
+          <div className="more" ref={moreRef}>
             <Button variant="outline" onClick={ui.showMore}>
               Show more{group !== "none" ? " in each group" : ""}
             </Button>

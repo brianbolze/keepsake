@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useReducer, useState } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 
 export const noFilters = {
   category: "all",
@@ -86,4 +86,38 @@ export function useDebounced<T>(value: T, ms: number) {
     return () => clearTimeout(timer);
   }, [value, ms]);
   return settled;
+}
+
+// Calls onVisible when the returned element scrolls within `margin` of the viewport.
+// `key` should change whenever more content is shown, so a sentinel that is still on
+// screen after loading (a short page, a tall window) asks again instead of stalling.
+export function useWhenNear<T extends Element>(
+  onVisible: () => void,
+  {
+    enabled = true,
+    margin = "600px",
+    key,
+  }: {
+    enabled?: boolean;
+    margin?: string;
+    key?: unknown;
+  } = {},
+) {
+  const ref = useRef<T>(null);
+  const callback = useRef(onVisible);
+  callback.current = onVisible;
+  useEffect(() => {
+    const element = ref.current;
+    if (!enabled || !element || typeof IntersectionObserver === "undefined")
+      return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) callback.current();
+      },
+      { rootMargin: `0px 0px ${margin} 0px` },
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [enabled, margin, key]);
+  return ref;
 }
