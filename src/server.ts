@@ -7,6 +7,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { effectiveTags } from "./store.ts";
 import { thumbnail } from "./media.ts";
 import { filterKeys } from "../lib/library-view.ts";
+import type { TagColor } from "../lib/tags.ts";
 // What the library needs to draw a card; search results use the same shape.
 const summary = (item: Item) => ({
   id: item.id,
@@ -207,6 +208,9 @@ export function createServer(
       let body: CaptureInput & {
         items?: CaptureInput[];
         scope?: Scope;
+        tag?: string;
+        on?: boolean;
+        color?: TagColor | null;
         startedAt?: string;
         postIds?: string[];
       } = {} as CaptureInput;
@@ -279,7 +283,11 @@ export function createServer(
         return reply(200, { ...result, items: result.items.map(summary) });
       }
       if (req.method === "GET" && url.pathname === "/api/export")
-        return reply(200, { version: 1, items: app.store.list() });
+        return reply(200, {
+          version: 1,
+          items: app.store.list(),
+          tagColors: app.store.tagColors(),
+        });
       if (req.method === "GET" && url.pathname.startsWith("/api/items/")) {
         const item = app.store.get(url.pathname.split("/").pop()!);
         return reply(
@@ -289,13 +297,12 @@ export function createServer(
             : { error: "Not found" },
         );
       }
-      const scopeRoute = /^\/api\/items\/([a-f0-9]{20})\/scope$/.exec(
-        url.pathname,
-      );
-      if (req.method === "POST" && scopeRoute) {
+      const [, itemId, change] =
+        /^\/api\/items\/([a-f0-9]{20})\/(scope|tags)$/.exec(url.pathname) || [];
+      if (req.method === "POST" && change === "scope") {
         if (!["work", "personal", null].includes(body.scope as Scope))
           return reply(400, { error: "Invalid scope" });
-        const item = app.store.setScope(scopeRoute[1], body.scope!);
+        const item = app.store.setScope(itemId, body.scope!);
         return reply(
           item ? 200 : 404,
           item
@@ -303,6 +310,21 @@ export function createServer(
             : { error: "Not found" },
         );
       }
+      if (req.method === "POST" && change === "tags") {
+        if (typeof body.on !== "boolean")
+          return reply(400, { error: "Say whether the tag is on" });
+        const item = app.store.setUserTag(itemId, body.tag!, body.on);
+        return reply(
+          item ? 200 : 404,
+          item
+            ? { id: item.id, tags: effectiveTags(item) }
+            : { error: "Not found" },
+        );
+      }
+      if (req.method === "GET" && url.pathname === "/api/tag-colors")
+        return reply(200, app.store.tagColors());
+      if (req.method === "POST" && url.pathname === "/api/tag-colors")
+        return reply(200, app.store.setTagColor(body.tag!, body.color ?? null));
       if (req.method === "POST" && url.pathname === "/api/import/check") {
         const startedAt = Date.parse(body.startedAt || "");
         if (

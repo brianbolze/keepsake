@@ -1,10 +1,9 @@
 "use client";
 
 import type { LibraryItem } from "../src/types.ts";
-import { useEffect } from "react";
-import { ArrowUpRight } from "lucide-react";
+import { useEffect, useRef } from "react";
+import { ArrowUpRight, Plus } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import {
   Dialog,
   DialogContent,
@@ -13,6 +12,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Picker, options } from "@/components/picker";
+import { TagPicker } from "@/components/tag-picker";
+import { TagChips } from "@/components/tags";
 import { useItem, useSetScope } from "@/lib/api";
 import { categoryOf } from "@/lib/library-view";
 import {
@@ -33,6 +34,7 @@ export function ItemDialog({
 }) {
   const { data: detail, error } = useItem(selected?.id);
   const setScope = useSetScope(selected?.id);
+  const tagRow = useRef<HTMLElement>(null);
   const { reset } = setScope;
   // A failed save on one item must not show on the next.
   useEffect(() => reset(), [reset, selected?.id]);
@@ -164,9 +166,12 @@ export function ItemDialog({
                     label="Work or personal"
                     value={detail.scope || "unsorted"}
                     onChange={(scope) =>
-                      setScope.trigger(
-                        scope === "work" || scope === "personal" ? scope : null,
-                      )
+                      setScope.trigger({
+                        scope:
+                          scope === "work" || scope === "personal"
+                            ? scope
+                            : null,
+                      })
                     }
                     values={options.scope.filter(([v]) => v !== "all")}
                   />
@@ -190,18 +195,15 @@ export function ItemDialog({
                     <dd>{detail.description.text}</dd>
                   </>
                 )}
-                {detail.tags?.length > 0 && (
-                  <>
-                    <dt>Topics</dt>
-                    <dd className="find-tags">
-                      {detail.tags.map((t) => (
-                        <Badge key={t} variant="secondary">
-                          {t}
-                        </Badge>
-                      ))}
-                    </dd>
-                  </>
-                )}
+                <dt>Tags</dt>
+                <dd className="find-tags" ref={tagRow}>
+                  <TagChips tags={detail.tags} />
+                  <TagPicker item={detail} anchor={tagRow}>
+                    <button className="tag-add">
+                      <Plus size={12} aria-hidden="true" /> Tag
+                    </button>
+                  </TagPicker>
+                </dd>
                 {!!detail.folders?.length && (
                   <>
                     <dt>X folders</dt>

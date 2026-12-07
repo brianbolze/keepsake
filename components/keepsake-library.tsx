@@ -16,10 +16,10 @@ import {
   Search,
   SlidersHorizontal,
   Sparkles,
+  Tag as TagIcon,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import {
@@ -30,6 +30,8 @@ import {
 import { ConnectDialog } from "@/components/connect-dialog";
 import { ItemDialog } from "@/components/item-dialog";
 import { Picker, optionName, options } from "@/components/picker";
+import { TagPicker } from "@/components/tag-picker";
+import { TagChips, TagDot, TagsProvider, useTags } from "@/components/tags";
 import { useLibrary, useRecoverMedia, useSearch, useStatus } from "@/lib/api";
 import {
   capitalize,
@@ -46,10 +48,10 @@ import {
   useWhenNear,
 } from "@/lib/use-library-view";
 
-const SIDEBAR_TOPICS = 12;
+const SIDEBAR_TAGS = 12;
 const filterLabels = {
   category: "Category",
-  topic: "Topic",
+  topic: "Tag",
   folder: "X folder",
   media: "Media",
   added: "Added",
@@ -157,29 +159,64 @@ function ItemCard({
         {rest && <p className="find-excerpt">{rest}</p>}
         {item.tags?.length > 0 && (
           <div className="find-tags">
-            {item.tags.slice(0, 2).map((tag) => (
-              <Badge key={tag} variant="secondary">
-                {tag}
-              </Badge>
-            ))}
+            <TagChips tags={item.tags} limit={2} />
           </div>
         )}
         <div className="find-foot">
           <span className="find-author">{item.author || domain(item.url)}</span>
           <span>{item.postedAt ? dateText(item.postedAt) : ""}</span>
-          <a
-            href={item.url}
-            target="_blank"
-            rel="noreferrer"
-            aria-label="Open original"
-            title="Open original"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <ArrowUpRight size={14} />
-          </a>
+          <div className="find-actions">
+            <TagPicker item={item}>
+              <button className="tag-button" aria-label="Tag" title="Tag">
+                <TagIcon size={14} />
+              </button>
+            </TagPicker>
+            <a
+              href={item.url}
+              target="_blank"
+              rel="noreferrer"
+              aria-label="Open original"
+              title="Open original"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <ArrowUpRight size={14} />
+            </a>
+          </div>
         </div>
       </div>
     </Card>
+  );
+}
+// The sidebar's tags: all of the user's own, then the most used.
+function TagNav({
+  active,
+  onPick,
+}: {
+  active: string;
+  onPick: (tag: string) => void;
+}) {
+  const tags = useTags().all.filter(
+    (tag, index) => tag.count > 0 && (tag.color || index < SIDEBAR_TAGS),
+  );
+  if (!tags.length) return null;
+  return (
+    <>
+      <div className="nav-label">Tags</div>
+      <nav className="topic-nav" aria-label="Tags">
+        {tags.map(({ name, count, color }) => (
+          <button
+            key={name}
+            className={active === name ? "topic-active" : ""}
+            aria-pressed={active === name}
+            onClick={() => onPick(active === name ? "all" : name)}
+          >
+            <TagDot color={color} />
+            <span>{capitalize(name)}</span>
+            <small>{count}</small>
+          </button>
+        ))}
+      </nav>
+    </>
   );
 }
 export function KeepsakeLibrary() {
@@ -260,403 +297,387 @@ export function KeepsakeLibrary() {
     kind === "bookmark" ? "Bookmarks" : kind === "like" ? "Likes" : null;
   const heading = topic ? capitalize(topic) : kindName || "Your library";
   return (
-    <div className="shell">
-      <aside className="sidebar">
-        <div className="brand">
-          <img
-            src="/brand/wordmark.webp"
-            alt="Keepsake"
-            width="800"
-            height="191"
-            className="brand-wordmark"
-          />
-        </div>
-        <nav className="main-nav" aria-label="Library">
-          {(
-            [
-              ["all", <Grid2X2 size={16} />, "Everything"],
-              ["bookmark", <Bookmark size={16} />, "Bookmarks"],
-              ["like", <Heart size={16} />, "Likes"],
-            ] as [string, React.ReactNode, string][]
-          ).map(([value, icon, name]) => (
-            <button
-              key={value}
-              className={kind === value ? "nav-active" : ""}
-              aria-current={kind === value ? "page" : undefined}
-              onClick={() => ui.setKind(value)}
-            >
-              {icon}
-              <span>{name}</span>
-              <small>{kindCounts[value as keyof typeof kindCounts]}</small>
-            </button>
-          ))}
-        </nav>
-        {allFacets.topics.length > 0 && (
-          <>
-            <div className="nav-label">Topics</div>
-            <nav className="topic-nav" aria-label="Topics">
-              {allFacets.topics
-                .slice(0, SIDEBAR_TOPICS)
-                .map(([name, count]) => (
-                  <button
-                    key={name}
-                    className={filters.topic === name ? "topic-active" : ""}
-                    aria-pressed={filters.topic === name}
-                    onClick={() =>
-                      ui.setFilter(
-                        "topic",
-                        filters.topic === name ? "all" : name,
-                      )
-                    }
-                  >
-                    <span>{capitalize(name)}</span>
-                    <small>{count}</small>
-                  </button>
-                ))}
-            </nav>
-          </>
-        )}
-        <div className="sidebar-bottom">
-          <p>
-            <span
-              className={`live-dot ${status?.extensionLastSeen ? "" : "off"}`}
+    <TagsProvider counts={allFacets.topics}>
+      <div className="shell">
+        <aside className="sidebar">
+          <div className="brand">
+            <img
+              src="/brand/wordmark.webp"
+              alt="Keepsake"
+              width="800"
+              height="191"
+              className="brand-wordmark"
             />
-            {status?.extensionLastSeen
-              ? `Chrome synced ${new Date(status.extensionLastSeen).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
-              : "Chrome not connected"}
-          </p>
-          <p>Jev spend ${Number(status?.cost || 0).toFixed(2)} of $20</p>
-          <button onClick={() => setPairOpen(true)}>
-            {status?.extensionLastSeen
-              ? "Show pairing token"
-              : "Connect Chrome & agents"}
-          </button>
-        </div>
-      </aside>
-      <main className="main">
-        <div className="page-head">
-          <h1>{heading}</h1>
-          {topic && (
-            <>
-              {kindName && <span className="count">in {kindName}</span>}
-              <button
-                className="head-clear"
-                aria-label={`Show all topics`}
-                title="Show all topics"
-                onClick={() => ui.setFilter("topic", "all")}
-              >
-                <X size={16} />
-              </button>
-            </>
-          )}
-        </div>
-        <form
-          className="search-row"
-          role="search"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (ranked) return;
-            // Asking again after Jev was unavailable repeats the request.
-            if (semantic) search.mutate();
-            else ui.ask();
-          }}
-        >
-          <Search size={18} aria-hidden="true" />
-          <Input
-            aria-label="Search your saves"
-            value={query}
-            onChange={(event) => ui.type(event.target.value)}
-            placeholder="Search, or ↵ to ask Jev"
-          />
-          {query && (
-            <button
-              type="button"
-              className="search-clear"
-              aria-label="Clear search"
-              onClick={() => ui.type("")}
-            >
-              <X size={15} />
-            </button>
-          )}
-          <Button
-            type="submit"
-            className="ask-jev"
-            hidden={!query.trim()}
-            variant={ranked ? "secondary" : "default"}
-            disabled={ranked || asking}
-            aria-label="Ask Jev"
-            title="Rank your saves by meaning (uses Jev budget)"
-          >
-            <Sparkles size={15} aria-hidden="true" />
-            <span>{ranked ? "Ranked" : asking ? "Asking…" : "Ask Jev"}</span>
-          </Button>
-        </form>
-        <div className="toolbar">
-          <Popover>
-            <PopoverTrigger render={<Button variant="outline" size="sm" />}>
-              <SlidersHorizontal size={14} /> Filter
-              {filterCount > 0 && (
-                <span className="filter-count">{filterCount}</span>
-              )}
-            </PopoverTrigger>
-            <PopoverContent align="start" className="filter-panel">
-              <div className="filter-heading">
-                <strong>Filter</strong>
-                <Button variant="ghost" size="sm" onClick={ui.clearFilters}>
-                  Reset
-                </Button>
-              </div>
-              <Picker
-                label="Work or personal"
-                value={filters.scope}
-                onChange={(v) => ui.setFilter("scope", v)}
-                values={options.scope}
-              />
-              <Picker
-                label="Category"
-                value={filters.category}
-                onChange={(v) => ui.setFilter("category", v)}
-                values={[["all", "All categories"], ...allFacets.categories]}
-              />
-              {allFacets.topics.length > SIDEBAR_TOPICS && (
-                <Picker
-                  label="Topic"
-                  value={filters.topic}
-                  onChange={(v) => ui.setFilter("topic", v)}
-                  values={[["all", "All topics"], ...allFacets.topics]}
-                />
-              )}
-              {allFacets.folders.length > 0 && (
-                <Picker
-                  label="X folder"
-                  value={filters.folder}
-                  onChange={(v) => ui.setFilter("folder", v)}
-                  values={[["all", "All folders"], ...allFacets.folders]}
-                />
-              )}
-              <Picker
-                label="Media"
-                value={filters.media}
-                onChange={(v) => ui.setFilter("media", v)}
-                values={options.media}
-              />
-              <Picker
-                label="Added"
-                value={filters.added}
-                onChange={(v) => ui.setFilter("added", v)}
-                values={options.added}
-              />
-            </PopoverContent>
-          </Popover>
-          {activeQuery ? (
-            <Picker
-              inline
-              disabled
-              label="Sort"
-              value="relevance"
-              values={[["relevance", "Best match"]]}
-            />
-          ) : (
-            <Picker
-              inline
-              label="Sort"
-              value={sort}
-              onChange={ui.setSort}
-              values={options.sort}
-            />
-          )}
-          <Picker
-            inline
-            className="group-picker"
-            label="Group"
-            value={group}
-            onChange={ui.setGroup}
-            values={options.group}
-          />
-          <span className="result-meta" role="status">
-            {narrowed && `${results.length} of ${baseCount}`}
-            {mode === "jev" && (
-              <span
-                className="ranked"
-                title={
-                  coverage && !coverage.complete
-                    ? `Jev scored the ${coverage.candidates} likeliest of ${coverage.library} saves`
-                    : undefined
-                }
-              >
-                <Sparkles size={12} aria-hidden="true" /> Ranked by Jev
-              </span>
-            )}
-            {fallback && (
-              <span className="fallback">
-                Keyword matches · Jev unavailable
-              </span>
-            )}
-          </span>
-          <div className="view-switch" role="group" aria-label="Layout">
-            <Button
-              size="icon-sm"
-              variant={view === "grid" ? "secondary" : "ghost"}
-              aria-label="Grid view"
-              aria-pressed={view === "grid"}
-              onClick={() => ui.setView("grid")}
-            >
-              <Grid2X2 size={15} />
-            </Button>
-            <Button
-              size="icon-sm"
-              variant={view === "list" ? "secondary" : "ghost"}
-              aria-label="List view"
-              aria-pressed={view === "list"}
-              onClick={() => ui.setView("list")}
-            >
-              <List size={15} />
-            </Button>
           </div>
-        </div>
-        {filterCount > 0 && (
-          <div className="active-filters">
-            {chipFilters.map(([key, value]) => (
-              <button key={key} onClick={() => ui.setFilter(key, "all")}>
-                {filterLabels[key as keyof typeof filterLabels]}:{" "}
-                {key === "scope"
-                  ? scopeLabel(value)
-                  : key === "media" || key === "added"
-                    ? optionName(options[key], value)
-                    : value}{" "}
-                <X size={12} aria-label="Remove" />
+          <nav className="main-nav" aria-label="Library">
+            {(
+              [
+                ["all", <Grid2X2 size={16} />, "Everything"],
+                ["bookmark", <Bookmark size={16} />, "Bookmarks"],
+                ["like", <Heart size={16} />, "Likes"],
+              ] as [string, React.ReactNode, string][]
+            ).map(([value, icon, name]) => (
+              <button
+                key={value}
+                className={kind === value ? "nav-active" : ""}
+                aria-current={kind === value ? "page" : undefined}
+                onClick={() => ui.setKind(value)}
+              >
+                {icon}
+                <span>{name}</span>
+                <small>{kindCounts[value as keyof typeof kindCounts]}</small>
               </button>
             ))}
-            {filterCount > 1 && (
-              <button className="clear-filter" onClick={ui.clearFilters}>
-                Clear filters
+          </nav>
+          <TagNav
+            active={filters.topic}
+            onPick={(tag) => ui.setFilter("topic", tag)}
+          />
+          <div className="sidebar-bottom">
+            <p>
+              <span
+                className={`live-dot ${status?.extensionLastSeen ? "" : "off"}`}
+              />
+              {status?.extensionLastSeen
+                ? `Chrome synced ${new Date(status.extensionLastSeen).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
+                : "Chrome not connected"}
+            </p>
+            <p>Jev spend ${Number(status?.cost || 0).toFixed(2)} of $20</p>
+            <button onClick={() => setPairOpen(true)}>
+              {status?.extensionLastSeen
+                ? "Show pairing token"
+                : "Connect Chrome & agents"}
+            </button>
+          </div>
+        </aside>
+        <main className="main">
+          <div className="page-head">
+            <h1>{heading}</h1>
+            {topic && (
+              <>
+                {kindName && <span className="count">in {kindName}</span>}
+                <button
+                  className="head-clear"
+                  aria-label="Show all tags"
+                  title="Show all tags"
+                  onClick={() => ui.setFilter("topic", "all")}
+                >
+                  <X size={16} />
+                </button>
+              </>
+            )}
+          </div>
+          <form
+            className="search-row"
+            role="search"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (ranked) return;
+              // Asking again after Jev was unavailable repeats the request.
+              if (semantic) search.mutate();
+              else ui.ask();
+            }}
+          >
+            <Search size={18} aria-hidden="true" />
+            <Input
+              aria-label="Search your saves"
+              value={query}
+              onChange={(event) => ui.type(event.target.value)}
+              placeholder="Search, or ↵ to ask Jev"
+            />
+            {query && (
+              <button
+                type="button"
+                className="search-clear"
+                aria-label="Clear search"
+                onClick={() => ui.type("")}
+              >
+                <X size={15} />
               </button>
             )}
-          </div>
-        )}
-        {error && (
-          <div className="notice" role="status">
-            <span>{error}</span>
-            <button
-              aria-label="Dismiss"
-              onClick={() => setDismissed(problem || null)}
+            <Button
+              type="submit"
+              className="ask-jev"
+              hidden={!query.trim()}
+              variant={ranked ? "secondary" : "default"}
+              disabled={ranked || asking}
+              aria-label="Ask Jev"
+              title="Rank your saves by meaning (uses Jev budget)"
             >
-              <X size={14} />
-            </button>
-          </div>
-        )}
-        {group === "folder" && !allFacets.folders.length && (
-          <div className="notice">
-            No X folders imported yet. Open a bookmark folder on X and choose
-            “Import this page” in the extension.
-          </div>
-        )}
-        {!results.length ? (
-          <div className="empty">
-            <Layers size={22} aria-hidden="true" />
-            <h3>
-              {library.length ? "Nothing matches." : "Nothing saved yet."}
-            </h3>
-            {library.length && activeQuery && mode === "local" && !fallback ? (
-              <>
-                <p>
-                  No saves contain those words. Press ↵ to ask Jev, which
-                  searches by meaning.
-                </p>
-              </>
-            ) : library.length ? (
-              <>
-                <p>Try fewer filters or different words.</p>
-                <Button variant="outline" onClick={ui.reset}>
-                  Clear all
-                </Button>
-              </>
-            ) : (
-              <>
-                <p>
-                  Connect the Chrome extension, then like or bookmark a post on
-                  X.
-                </p>
-                <Button onClick={() => setPairOpen(true)}>
-                  Connect Chrome
-                </Button>
-              </>
-            )}
-          </div>
-        ) : (
-          <div className={group === "none" ? `cards ${view}` : "groups"}>
-            {groups.map(({ name, items: members }) =>
-              group === "none" ? (
-                members
-                  .slice(0, visible)
-                  .map((item, index) => (
-                    <ItemCard
-                      key={item.id}
-                      item={item}
-                      index={index}
-                      list={view === "list"}
-                      onOpen={setSelected}
-                    />
-                  ))
-              ) : (
-                <section key={name} className="collection-group">
-                  <button
-                    className="group-heading"
-                    onClick={() => ui.toggleGroup(name)}
-                    aria-expanded={!closed.includes(name)}
-                  >
-                    {closed.includes(name) ? (
-                      <ChevronRight size={17} />
-                    ) : (
-                      <ChevronDown size={17} />
-                    )}
-                    <span>{capitalize(name)}</span>
-                    <small>{members.length}</small>
-                  </button>
-                  {!closed.includes(name) && (
-                    <div className={`cards ${view}`}>
-                      {members.slice(0, visible).map((item, index) => (
-                        <ItemCard
-                          key={item.id}
-                          item={item}
-                          index={index}
-                          list={view === "list"}
-                          onOpen={setSelected}
-                        />
-                      ))}
-                    </div>
-                  )}
-                </section>
-              ),
-            )}
-          </div>
-        )}
-        {hasMore && (
-          <div className="more" ref={moreRef}>
-            <Button variant="outline" onClick={ui.showMore}>
-              Show more{group !== "none" ? " in each group" : ""}
+              <Sparkles size={15} aria-hidden="true" />
+              <span>{ranked ? "Ranked" : asking ? "Asking…" : "Ask Jev"}</span>
             </Button>
+          </form>
+          <div className="toolbar">
+            <Popover>
+              <PopoverTrigger render={<Button variant="outline" size="sm" />}>
+                <SlidersHorizontal size={14} /> Filter
+                {filterCount > 0 && (
+                  <span className="filter-count">{filterCount}</span>
+                )}
+              </PopoverTrigger>
+              <PopoverContent align="start" className="filter-panel">
+                <div className="filter-heading">
+                  <strong>Filter</strong>
+                  <Button variant="ghost" size="sm" onClick={ui.clearFilters}>
+                    Reset
+                  </Button>
+                </div>
+                <Picker
+                  label="Work or personal"
+                  value={filters.scope}
+                  onChange={(v) => ui.setFilter("scope", v)}
+                  values={options.scope}
+                />
+                <Picker
+                  label="Category"
+                  value={filters.category}
+                  onChange={(v) => ui.setFilter("category", v)}
+                  values={[["all", "All categories"], ...allFacets.categories]}
+                />
+                {allFacets.topics.length > SIDEBAR_TAGS && (
+                  <Picker
+                    label="Tag"
+                    value={filters.topic}
+                    onChange={(v) => ui.setFilter("topic", v)}
+                    values={[["all", "All tags"], ...allFacets.topics]}
+                  />
+                )}
+                {allFacets.folders.length > 0 && (
+                  <Picker
+                    label="X folder"
+                    value={filters.folder}
+                    onChange={(v) => ui.setFilter("folder", v)}
+                    values={[["all", "All folders"], ...allFacets.folders]}
+                  />
+                )}
+                <Picker
+                  label="Media"
+                  value={filters.media}
+                  onChange={(v) => ui.setFilter("media", v)}
+                  values={options.media}
+                />
+                <Picker
+                  label="Added"
+                  value={filters.added}
+                  onChange={(v) => ui.setFilter("added", v)}
+                  values={options.added}
+                />
+              </PopoverContent>
+            </Popover>
+            {activeQuery ? (
+              <Picker
+                inline
+                disabled
+                label="Sort"
+                value="relevance"
+                values={[["relevance", "Best match"]]}
+              />
+            ) : (
+              <Picker
+                inline
+                label="Sort"
+                value={sort}
+                onChange={ui.setSort}
+                values={options.sort}
+              />
+            )}
+            <Picker
+              inline
+              className="group-picker"
+              label="Group"
+              value={group}
+              onChange={ui.setGroup}
+              values={options.group}
+            />
+            <span className="result-meta" role="status">
+              {narrowed && `${results.length} of ${baseCount}`}
+              {mode === "jev" && (
+                <span
+                  className="ranked"
+                  title={
+                    coverage && !coverage.complete
+                      ? `Jev scored the ${coverage.candidates} likeliest of ${coverage.library} saves`
+                      : undefined
+                  }
+                >
+                  <Sparkles size={12} aria-hidden="true" /> Ranked by Jev
+                </span>
+              )}
+              {fallback && (
+                <span className="fallback">
+                  Keyword matches · Jev unavailable
+                </span>
+              )}
+            </span>
+            <div className="view-switch" role="group" aria-label="Layout">
+              <Button
+                size="icon-sm"
+                variant={view === "grid" ? "secondary" : "ghost"}
+                aria-label="Grid view"
+                aria-pressed={view === "grid"}
+                onClick={() => ui.setView("grid")}
+              >
+                <Grid2X2 size={15} />
+              </Button>
+              <Button
+                size="icon-sm"
+                variant={view === "list" ? "secondary" : "ghost"}
+                aria-label="List view"
+                aria-pressed={view === "list"}
+                onClick={() => ui.setView("list")}
+              >
+                <List size={15} />
+              </Button>
+            </div>
           </div>
-        )}
-        <footer>
-          <span>Your library is stored on this Mac.</span>
-          <div>
-            <button
-              onClick={() => recover.trigger()}
-              disabled={recover.isMutating || !!recover.data}
-            >
-              {recover.data
-                ? `${recover.data.queued} posts queued`
-                : "Recover missing media"}
-            </button>
-            <a href="/api/export" target="_blank" rel="noreferrer">
-              Export JSON
-            </a>
-          </div>
-        </footer>
-      </main>
-      <ItemDialog selected={selected} onClose={() => setSelected(null)} />
-      <ConnectDialog open={pairOpen} onOpenChange={setPairOpen} />
-    </div>
+          {filterCount > 0 && (
+            <div className="active-filters">
+              {chipFilters.map(([key, value]) => (
+                <button key={key} onClick={() => ui.setFilter(key, "all")}>
+                  {filterLabels[key as keyof typeof filterLabels]}:{" "}
+                  {key === "scope"
+                    ? scopeLabel(value)
+                    : key === "media" || key === "added"
+                      ? optionName(options[key], value)
+                      : value}{" "}
+                  <X size={12} aria-label="Remove" />
+                </button>
+              ))}
+              {filterCount > 1 && (
+                <button className="clear-filter" onClick={ui.clearFilters}>
+                  Clear filters
+                </button>
+              )}
+            </div>
+          )}
+          {error && (
+            <div className="notice" role="status">
+              <span>{error}</span>
+              <button
+                aria-label="Dismiss"
+                onClick={() => setDismissed(problem || null)}
+              >
+                <X size={14} />
+              </button>
+            </div>
+          )}
+          {group === "folder" && !allFacets.folders.length && (
+            <div className="notice">
+              No X folders imported yet. Open a bookmark folder on X and choose
+              “Import this page” in the extension.
+            </div>
+          )}
+          {!results.length ? (
+            <div className="empty">
+              <Layers size={22} aria-hidden="true" />
+              <h3>
+                {library.length ? "Nothing matches." : "Nothing saved yet."}
+              </h3>
+              {library.length &&
+              activeQuery &&
+              mode === "local" &&
+              !fallback ? (
+                <>
+                  <p>
+                    No saves contain those words. Press ↵ to ask Jev, which
+                    searches by meaning.
+                  </p>
+                </>
+              ) : library.length ? (
+                <>
+                  <p>Try fewer filters or different words.</p>
+                  <Button variant="outline" onClick={ui.reset}>
+                    Clear all
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <p>
+                    Connect the Chrome extension, then like or bookmark a post
+                    on X.
+                  </p>
+                  <Button onClick={() => setPairOpen(true)}>
+                    Connect Chrome
+                  </Button>
+                </>
+              )}
+            </div>
+          ) : (
+            <div className={group === "none" ? `cards ${view}` : "groups"}>
+              {groups.map(({ name, items: members }) =>
+                group === "none" ? (
+                  members
+                    .slice(0, visible)
+                    .map((item, index) => (
+                      <ItemCard
+                        key={item.id}
+                        item={item}
+                        index={index}
+                        list={view === "list"}
+                        onOpen={setSelected}
+                      />
+                    ))
+                ) : (
+                  <section key={name} className="collection-group">
+                    <button
+                      className="group-heading"
+                      onClick={() => ui.toggleGroup(name)}
+                      aria-expanded={!closed.includes(name)}
+                    >
+                      {closed.includes(name) ? (
+                        <ChevronRight size={17} />
+                      ) : (
+                        <ChevronDown size={17} />
+                      )}
+                      <span>{capitalize(name)}</span>
+                      <small>{members.length}</small>
+                    </button>
+                    {!closed.includes(name) && (
+                      <div className={`cards ${view}`}>
+                        {members.slice(0, visible).map((item, index) => (
+                          <ItemCard
+                            key={item.id}
+                            item={item}
+                            index={index}
+                            list={view === "list"}
+                            onOpen={setSelected}
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </section>
+                ),
+              )}
+            </div>
+          )}
+          {hasMore && (
+            <div className="more" ref={moreRef}>
+              <Button variant="outline" onClick={ui.showMore}>
+                Show more{group !== "none" ? " in each group" : ""}
+              </Button>
+            </div>
+          )}
+          <footer>
+            <span>Your library is stored on this Mac.</span>
+            <div>
+              <button
+                onClick={() => recover.trigger()}
+                disabled={recover.isMutating || !!recover.data}
+              >
+                {recover.data
+                  ? `${recover.data.queued} posts queued`
+                  : "Recover missing media"}
+              </button>
+              <a href="/api/export" target="_blank" rel="noreferrer">
+                Export JSON
+              </a>
+            </div>
+          </footer>
+        </main>
+        <ItemDialog selected={selected} onClose={() => setSelected(null)} />
+        <ConnectDialog open={pairOpen} onOpenChange={setPairOpen} />
+      </div>
+    </TagsProvider>
   );
 }

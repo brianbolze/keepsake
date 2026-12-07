@@ -1,6 +1,7 @@
 "use client";
 
 import type { Scope, Item, ItemList, SearchResult } from "../src/types.ts";
+import type { TagColor, TagColors } from "./tags.ts";
 
 // Server data for the library. SWR owns fetching, caching and refresh; components read these hooks.
 import useSWR, { useSWRConfig } from "swr";
@@ -84,41 +85,63 @@ export function useSearch(term: string, semantic: boolean) {
 const isList = (key: unknown) =>
   key === "/api/library" ||
   (typeof key === "string" && key.startsWith("/api/search?"));
-// Saves the label, then patches the open item and every cached list holding it, with no refetch.
-export function useSetScope(id?: string) {
+// Posts a change to one save, then patches its record and every cached list holding it, with no refetch.
+function useItemChange<Change extends Partial<Item>, Arg>(
+  id: string | undefined,
+  action: string,
+) {
   const { mutate, cache } = useSWRConfig();
-  return useSWRMutation<
-    Pick<Item, "id" | "scope" | "scopeSource">,
-    Error,
-    string | null,
-    Scope
-  >(
+  return useSWRMutation<Change, Error, string | null, Arg>(
     itemKey(id),
-    (key: string, { arg: scope }: { arg: Scope }) =>
-      post<Pick<Item, "id" | "scope" | "scopeSource">>(`${key}/scope`, {
-        scope,
-      }),
+    (key: string, { arg }: { arg: Arg }) =>
+      post<Change>(`${key}/${action}`, arg),
     {
       throwOnError: false,
       revalidate: false,
-      populateCache: (saved, item) => ({ ...item, ...saved }),
-      onSuccess: (saved) =>
+      populateCache: false,
+      onSuccess: (saved) => {
+        const patch = <T extends { id: string }>(item: T) =>
+          item.id === id ? { ...item, ...saved } : item;
+        // An item that was never opened has nothing to patch; it loads whole when it is.
+        mutate(itemKey(id), (item?: Item) => item && patch(item), {
+          revalidate: false,
+        });
         mutate(
           // Leave lists that are still loading alone, or their response would be discarded.
           (key) =>
             typeof key === "string" && isList(key) && !!cache.get(key)?.data,
-          (list: ItemList | undefined) =>
-            list && {
-              ...list,
-              items: list.items.map((item) =>
-                item.id === id ? { ...item, ...saved } : item,
-              ),
-            },
+          (list?: ItemList) =>
+            list && { ...list, items: list.items.map(patch) },
           { revalidate: false },
-        ),
+        );
+      },
     },
   );
 }
+export const useSetScope = (id?: string) =>
+  useItemChange<Pick<Item, "id" | "scope" | "scopeSource">, { scope: Scope }>(
+    id,
+    "scope",
+  );
+export const useSetTag = (id?: string) =>
+  useItemChange<Pick<Item, "id" | "tags">, { tag: string; on: boolean }>(
+    id,
+    "tags",
+  );
+
+const tagColorsKey = "/api/tag-colors";
+export const useTagColors = () => useSWR<TagColors, Error>(tagColorsKey);
+export const useSetTagColor = () =>
+  useSWRMutation<
+    TagColors,
+    Error,
+    string,
+    { tag: string; color: TagColor | null }
+  >(tagColorsKey, (key, { arg }) => post<TagColors>(key, arg), {
+    throwOnError: false,
+    revalidate: false,
+    populateCache: true,
+  });
 export const useRecoverMedia = () =>
   useSWRMutation<{ queued: number }, Error>(
     "/api/media/recover",

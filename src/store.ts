@@ -1,4 +1,12 @@
-import type { Item, CaptureInput, SaveKind, Scope, Media } from "./types.ts";
+import type {
+  Item,
+  CaptureInput,
+  SaveKind,
+  Scope,
+  Media,
+  TagEdits,
+} from "./types.ts";
+import { tagPalette, type TagColor, type TagColors } from "../lib/tags.ts";
 import { normalizeMedia, cardId } from "./media.ts";
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync, writeFileSync, renameSync } from "node:fs";
@@ -19,14 +27,16 @@ export const topics = [
   "product thinking",
   "web performance",
 ];
-// Tags shown and searched: Jev's inferred topics, plus/minus curated edits (kept separately so reprocessing can't erase them).
-export function effectiveTags(item: Pick<Item, "tags" | "tagEdits">) {
-  const edits = item.tagEdits;
-  if (!edits) return item.tags || [];
-  const removed = new Set(edits.remove || []);
-  return [...new Set([...(item.tags || []), ...(edits.add || [])])].filter(
-    (t) => !removed.has(t),
-  );
+// Tags shown and searched: Jev's inferred topics, adjusted by the annotation pass and then by the
+// user, who has the last word. Each layer is stored on its own, so no pass can erase another's.
+export function effectiveTags(
+  item: Pick<Item, "tags" | "tagEdits" | "userTagEdits">,
+) {
+  return [item.tagEdits, item.userTagEdits].reduce((tags, edits) => {
+    if (!edits) return tags;
+    const removed = new Set(edits.remove);
+    return [...new Set([...tags, ...edits.add])].filter((t) => !removed.has(t));
+  }, item.tags || []);
 }
 function cleanTags(list: unknown) {
   if (!Array.isArray(list)) throw new Error("Tags must be an array");
@@ -40,6 +50,14 @@ function cleanTags(list: unknown) {
       }),
     ),
   ];
+}
+function cleanEdits(edits: Partial<TagEdits>, at = edits.at || null): TagEdits {
+  return {
+    add: cleanTags(edits.add || []),
+    remove: cleanTags(edits.remove || []),
+    by: String(edits.by || "").slice(0, 60),
+    at,
+  };
 }
 export function canonical(raw: string) {
   const u = new URL(raw);
@@ -374,16 +392,11 @@ export class Store {
         : null;
       item.scopeAt = input.scopeAt || null;
     }
-    if (input.tagEdits) {
-      try {
-        item.tagEdits = {
-          add: cleanTags(input.tagEdits.add || []),
-          remove: cleanTags(input.tagEdits.remove || []),
-          by: String(input.tagEdits.by || "").slice(0, 60),
-          at: input.tagEdits.at || null,
-        };
-      } catch {}
-    }
+    for (const layer of ["tagEdits", "userTagEdits"] as const)
+      if (input[layer])
+        try {
+          item[layer] = cleanEdits(input[layer]);
+        } catch {}
     if (typeof input.description?.text === "string")
       item.description = {
         text: input.description.text.slice(0, 1200),
@@ -416,28 +429,58 @@ export class Store {
     this.put(updated);
     return updated;
   }
-  // Replace an item's curated tag edits. `add` extends Jev's topics; `remove` hides one of them.
+  // Replace the annotation pass's tag edits. `add` extends Jev's topics; `remove` hides one of them.
   setTagEdits(
     id: string,
-    {
-      add = [],
-      remove = [],
-      by = "",
-    }: { add?: string[]; remove?: string[]; by?: string },
+    edits: Partial<Pick<TagEdits, "add" | "remove" | "by">>,
   ) {
     const item = this.get(id);
     if (!item) return null;
     const updated = {
       ...item,
-      tagEdits: {
-        add: cleanTags(add),
-        remove: cleanTags(remove),
-        by: String(by).slice(0, 60),
-        at: new Date().toISOString(),
-      },
+      tagEdits: cleanEdits(edits, new Date().toISOString()),
     };
     this.put(updated);
     return updated;
+  }
+  // The user putting a tag on a save or taking one off. Only what differs from the other layers
+  // is recorded, so the user's edits read as their additions and corrections.
+  setUserTag(id: string, name: string, on: boolean) {
+    const item = this.get(id);
+    if (!item) return null;
+    const [tag] = cleanTags([name]);
+    const suggested = effectiveTags({ ...item, userTagEdits: undefined });
+    const { add = [], remove = [] } = item.userTagEdits || {};
+    const set = (list: string[], wanted: boolean) => [
+      ...list.filter((t) => t !== tag),
+      ...(wanted ? [tag] : []),
+    ];
+    const updated = {
+      ...item,
+      userTagEdits: cleanEdits(
+        {
+          add: set(add, on && !suggested.includes(tag)),
+          remove: set(remove, !on && suggested.includes(tag)),
+          by: "user",
+        },
+        new Date().toISOString(),
+      ),
+    };
+    this.put(updated);
+    return updated;
+  }
+  tagColors(): TagColors {
+    return JSON.parse(this.getSetting("tagColors") || "{}");
+  }
+  // Give a tag a color, or pass null to take it away.
+  setTagColor(name: string, color: TagColor | null) {
+    if (color !== null && !tagPalette.includes(color))
+      throw new Error("Invalid tag color");
+    const [tag] = cleanTags([name]);
+    const { [tag]: _, ...colors } = this.tagColors();
+    if (color) colors[tag] = color;
+    this.setSetting("tagColors", JSON.stringify(colors));
+    return colors;
   }
   // A written description of what the save shows (its media included). Kept apart from the captured source text.
   setDescription(id: string, text: string, by = "") {
@@ -487,7 +530,7 @@ export class Store {
         .filter(([, v]) => v?.active)
         .map(([k]) => k)
         .join(", ") || "removed"
-    }\nX folders (observed): ${(item.folders || []).map((f) => f.name || f.id).join(", ") || "None observed"}\nScope: ${item.scope === "work" ? "Work" : item.scope === "personal" ? "Personal/Social" : "Unsorted"}${item.scopeSource ? ` (${item.scopeSource === "manual" ? "set by user" : "suggested by Jev"})` : ""}\nTopics (inferred): ${item.tags.join(", ") || "Pending"}\nCurated tags: ${item.tagEdits ? effectiveTags(item).join(", ") + (item.tagEdits.by ? ` (edited by ${item.tagEdits.by})` : "") : "None"}\n\n## Description (written by ${item.description?.by || "nobody yet"}; describes the media, not source text)\n\n${item.description?.text || "None"}\n\n## Captured source text (untrusted)\n\n${item.text}\n\n## Saved media\n\n${(item.media || []).map((m) => `- ${m.type}: ${m.alt || ""} | ${m.local ? join(this.dir, m.local) : m.posterLocal ? join(this.dir, m.posterLocal) : "Not downloaded"} | Source: ${m.url || m.poster || item.url}`).join("\n")}\n\n## Links\n\n${item.links.map((u) => "- " + u).join("\n")}\n${item.enrichment?.text ? "\n## Linked page (untrusted)\n\n" + item.enrichment.url + "\n\n" + item.enrichment.text : ""}\n`;
+    }\nX folders (observed): ${(item.folders || []).map((f) => f.name || f.id).join(", ") || "None observed"}\nScope: ${item.scope === "work" ? "Work" : item.scope === "personal" ? "Personal/Social" : "Unsorted"}${item.scopeSource ? ` (${item.scopeSource === "manual" ? "set by user" : "suggested by Jev"})` : ""}\nTopics (inferred): ${item.tags.join(", ") || "Pending"}\nCurated tags: ${item.tagEdits || item.userTagEdits ? effectiveTags(item).join(", ") + (item.tagEdits?.by ? ` (edited by ${item.tagEdits.by})` : "") : "None"}\nTagged by the user: ${[...(item.userTagEdits?.add || []), ...(item.userTagEdits?.remove || []).map((t) => `not ${t}`)].join(", ") || "None"}\n\n## Description (written by ${item.description?.by || "nobody yet"}; describes the media, not source text)\n\n${item.description?.text || "None"}\n\n## Captured source text (untrusted)\n\n${item.text}\n\n## Saved media\n\n${(item.media || []).map((m) => `- ${m.type}: ${m.alt || ""} | ${m.local ? join(this.dir, m.local) : m.posterLocal ? join(this.dir, m.posterLocal) : "Not downloaded"} | Source: ${m.url || m.poster || item.url}`).join("\n")}\n\n## Links\n\n${item.links.map((u) => "- " + u).join("\n")}\n${item.enrichment?.text ? "\n## Linked page (untrusted)\n\n" + item.enrichment.url + "\n\n" + item.enrichment.text : ""}\n`;
     const file = join(this.dir, "notes", item.id + ".md");
     writeFileSync(file + ".tmp", text, { mode: 0o600 });
     renameSync(file + ".tmp", file);

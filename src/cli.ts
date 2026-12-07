@@ -7,6 +7,7 @@ import next from "next";
 import { Store, effectiveTags } from "./store.ts";
 import { App } from "./app.ts";
 import { filterKeys } from "../lib/library-view.ts";
+import type { TagColor } from "../lib/tags.ts";
 import { createServer } from "./server.ts";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 process.umask(0o077);
@@ -158,6 +159,8 @@ async function run() {
     items.forEach((i) =>
       data.version === 1 ? app.store.restore(i) : app.store.capture(i),
     );
+    for (const [tag, color] of Object.entries(data.tagColors || {}))
+      app.store.setTagColor(tag, color as TagColor);
     return emit({ imported: items.length });
   }
   if (cmd === "demo") {

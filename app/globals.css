@@ -599,8 +599,13 @@ button {
   content: "·";
   margin-right: 8px;
 }
-.find-foot a {
+.find-actions {
   margin-left: auto;
+  display: flex;
+  gap: 2px;
+}
+.find-foot a,
+.tag-button {
   display: grid;
   place-items: center;
   width: 26px;
@@ -609,8 +614,217 @@ button {
   color: #52725a;
   flex: none;
 }
-.find-foot a:hover {
+.find-foot a:hover,
+.tag-button:hover,
+.tag-button[data-popup-open] {
   background: var(--secondary);
+}
+/* Tagging is offered once the card has the pointer or focus, and stays while its picker is open. */
+.tag-button {
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.find-card:hover .tag-button,
+.find-card:focus-within .tag-button,
+.tag-button[data-popup-open] {
+  opacity: 1;
+}
+@media (hover: none) {
+  .tag-button {
+    opacity: 1;
+  }
+}
+
+/* Tags */
+.tag-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #d3dbcd;
+}
+.tag-dot[data-color="red"] {
+  background: #d2604a;
+}
+.tag-dot[data-color="amber"] {
+  background: #dc9f2e;
+}
+.tag-dot[data-color="green"] {
+  background: #5d9b52;
+}
+.tag-dot[data-color="teal"] {
+  background: #2f9d92;
+}
+.tag-dot[data-color="blue"] {
+  background: #4c8fd3;
+}
+.tag-dot[data-color="violet"] {
+  background: #8b72d4;
+}
+.tag-dot[data-color="pink"] {
+  background: #d4679c;
+}
+.tag-dot[data-color="gray"] {
+  background: #7f8a86;
+}
+.tag-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 20px;
+  padding: 0 8px 0 6px;
+  border: 1px dashed #b9c7b6;
+  border-radius: 10px;
+  font-size: 11px;
+  color: var(--muted-foreground);
+  transition:
+    border-color 0.15s,
+    background 0.15s,
+    color 0.15s;
+}
+.tag-add:hover,
+.tag-add[data-popup-open] {
+  border-style: solid;
+  border-color: #a9c0ab;
+  background: var(--muted);
+  color: #244e3b;
+}
+.tag-picker {
+  width: 264px;
+  max-width: var(--available-width);
+  display: flex;
+  flex-direction: column;
+  background: var(--popover);
+  border-radius: 10px;
+  box-shadow:
+    0 0 0 1px #24392e1a,
+    0 8px 28px #234b2624;
+  font-size: 13px;
+  color: var(--popover-foreground);
+  transform-origin: var(--transform-origin);
+  transition:
+    opacity 0.12s ease-out,
+    scale 0.12s ease-out;
+}
+.tag-picker[data-starting-style],
+.tag-picker[data-ending-style] {
+  opacity: 0;
+  scale: 0.97;
+}
+.tag-picker input {
+  height: 38px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  outline: none;
+}
+.tag-picker input::placeholder {
+  color: var(--subtle);
+}
+.tag-picker [role="listbox"] {
+  max-height: min(264px, var(--available-height) - 60px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+  scroll-padding-block: 4px;
+}
+.tag-picker [role="listbox"]:empty {
+  display: none;
+}
+.tag-option {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 8px 0 2px;
+  border-radius: 6px;
+  cursor: default;
+  user-select: none;
+  outline: none;
+}
+.tag-option[data-highlighted] {
+  background: var(--muted);
+}
+.tag-color {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+}
+.tag-color:hover {
+  background: var(--selected);
+}
+.tag-name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tag-option small {
+  font-size: 12px;
+  color: var(--subtle);
+  font-variant-numeric: tabular-nums;
+}
+.tag-check {
+  flex: none;
+  width: 16px;
+  display: grid;
+  place-items: center;
+  color: var(--primary);
+}
+.tag-check:not([data-selected]) {
+  visibility: hidden;
+}
+.tag-swatches {
+  flex: 1;
+  display: flex;
+  align-items: center;
+}
+.tag-swatches button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+}
+.tag-swatches button:hover {
+  background: var(--selected);
+}
+.tag-swatches .tag-dot {
+  width: 12px;
+  height: 12px;
+}
+.tag-swatches [aria-pressed="true"] .tag-dot {
+  box-shadow:
+    0 0 0 2px #fff,
+    0 0 0 3.5px #7d897f;
+}
+.tag-swatches .tag-swatch-none[aria-pressed="true"] {
+  color: #244e3b;
+  font-weight: 500;
+}
+.tag-swatches .tag-swatch-none {
+  width: auto;
+  margin-left: auto;
+  padding: 0 6px;
+  font-size: 12px;
+  white-space: nowrap;
+  color: var(--muted-foreground);
+}
+.tag-picker-note {
+  padding: 12px;
+  color: var(--muted-foreground);
+}
+.tag-picker-error {
+  border-top: 1px solid var(--border);
+  padding: 8px 12px;
+  color: #a4442f;
 }
 .cards.list {
   grid-template-columns: 1fr;

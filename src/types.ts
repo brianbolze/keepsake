@@ -61,6 +61,7 @@ export interface Item {
   folders?: Folder[];
   media?: Media[];
   tagEdits?: TagEdits;
+  userTagEdits?: TagEdits;
   description?: Description;
   scope?: Scope;
   scopeSource?: "manual" | "jev" | null;
