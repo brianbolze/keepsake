@@ -130,12 +130,15 @@ export function createServer(
       return reply(401, { error: "Pair Keepsake with the local token first" });
     if (!["GET", "HEAD", "POST"].includes(req.method || ""))
       return reply(405, { error: "Method not allowed" });
+    // A cookie rides along with any request a browser makes, so a write signed in by cookie must
+    // come from the library's own page, at the address this request was sent to.
     if (
       req.method === "POST" &&
       !bearer &&
-      (origin !== local || req.headers["sec-fetch-site"] === "cross-site")
+      (origin !== (isRemote ? remote : local) ||
+        req.headers["sec-fetch-site"] === "cross-site")
     )
-      return reply(403, { error: "Local origin required" });
+      return reply(403, { error: "Open the library to make changes" });
     try {
       if (
         ["GET", "HEAD"].includes(req.method || "") &&

@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { request } from "node:http";
 import { join } from "node:path";
 import { Store, canonical } from "../src/store.ts";
 import { App } from "../src/app.ts";
@@ -399,6 +400,49 @@ test("configured tailnet host is accepted but cannot read the pairing token", as
   assert.equal(await call(remoteHost, "/api/pair"), 403);
   assert.equal(await call("127.0.0.1:48764", "/api/pair"), 200);
   assert.equal(await call("other.example.ts.net:47821", "/api/status"), 403);
+});
+
+test("a signed-in page can save changes from the address it was served at, and nowhere else", async () => {
+  const s = make();
+  const port = 48765;
+  const remoteHost = "library.example.net";
+  const local = `http://127.0.0.1:${port}`;
+  const remote = `https://${remoteHost}`;
+  const saved = s.capture({
+    url: "https://example.com/tagged",
+    text: "A save",
+  });
+  const server = createServer(new App(s), { port, remoteHost });
+  await new Promise<void>((r) => server.listen(port, "127.0.0.1", r));
+  // The request a browser would send from a page at `origin` to the library at `host`.
+  const tag = (host: string, origin: string, site = "same-origin") =>
+    new Promise((resolve) => {
+      const req = request(
+        `${local}/api/items/${saved.id}/tags`,
+        {
+          method: "POST",
+          headers: {
+            host,
+            origin,
+            cookie: "keepsake=" + s.getSetting("token"),
+            "sec-fetch-site": site,
+            "content-type": "application/json",
+          },
+        },
+        (res) => resolve(res.resume().statusCode),
+      );
+      req.end(JSON.stringify({ tag: "inspiration", on: true }));
+    });
+  try {
+    assert.equal(await tag(`127.0.0.1:${port}`, local), 200);
+    assert.equal(await tag(remoteHost, remote), 200);
+    assert.equal(await tag(remoteHost, local), 403);
+    assert.equal(await tag(`127.0.0.1:${port}`, remote), 403);
+    assert.equal(await tag(remoteHost, remote, "cross-site"), 403);
+    assert.equal(await tag(remoteHost, "https://evil.example"), 403);
+  } finally {
+    server.close();
+  }
 });
 
 test("keyword search ranks by relevance and tolerates typing, typos and word forms", async () => {
