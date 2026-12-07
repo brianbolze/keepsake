@@ -872,6 +872,11 @@ button {
     21px Georgia,
     serif;
   margin-bottom: 14px;
+  /* Stays in view while its group scrolls past, so a long group can be collapsed. */
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--background);
 }
 .group-heading small {
   font-family:
