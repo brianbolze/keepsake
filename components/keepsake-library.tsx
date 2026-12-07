@@ -27,6 +27,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { BackToTop } from "@/components/back-to-top";
 import { ConnectDialog } from "@/components/connect-dialog";
 import { ItemDialog } from "@/components/item-dialog";
 import { Picker, optionName, options } from "@/components/picker";
@@ -367,6 +368,7 @@ export function KeepsakeLibrary() {
           </div>
         </aside>
         <main className="main">
+          <BackToTop />
           <div className="page-head">
             <h1>{heading}</h1>
             {topic && (

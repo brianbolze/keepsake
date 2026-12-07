@@ -239,6 +239,56 @@ button {
   margin: 0 auto;
   padding: 36px 40px 32px;
 }
+/* Back to top: a zero-height sticky row, so the pill floats centered over the column. */
+.back-to-top {
+  position: sticky;
+  top: 14px;
+  z-index: 5;
+  height: 0;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+.back-to-top button {
+  flex: none;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 14px 0 11px;
+  border-radius: 999px;
+  background: var(--popover);
+  color: #1f4533;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  box-shadow:
+    0 0 0 1px #24392e1a,
+    0 6px 20px #234b2624;
+  opacity: 0;
+  translate: 0 -10px;
+  transition:
+    opacity 0.16s ease-out,
+    translate 0.16s ease-out,
+    background 0.12s;
+}
+.back-to-top[data-shown] button {
+  opacity: 1;
+  translate: 0;
+  pointer-events: auto;
+}
+.back-to-top button:hover {
+  background: var(--secondary);
+}
+.back-to-top button:active {
+  scale: 0.97;
+}
+@media (prefers-reduced-motion: reduce) {
+  .back-to-top button {
+    translate: 0;
+    transition: opacity 0.16s;
+  }
+}
 .page-head {
   display: flex;
   align-items: baseline;
