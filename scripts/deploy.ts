@@ -1,7 +1,8 @@
 // Ship committed work: check, push, rebuild the library, restart the login service, confirm.
 // Usage: npm run deploy [-- --skip-checks] [-- --no-push]
 // Prints one line per step; full output only when a step fails.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { homedir } from "node:os";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
@@ -38,6 +39,22 @@ async function servedBuild(url: string, buildId: string) {
 
 if (process.platform !== "darwin")
   fail("Deploy restarts the macOS login service; use npm start elsewhere.");
+// The service serves the build in its own checkout, so a deploy from a worktree
+// would rebuild files nobody serves. Merge the branch there and deploy from it.
+const served = spawnSync(
+  "plutil",
+  [
+    "-extract",
+    "WorkingDirectory",
+    "raw",
+    resolve(homedir(), "Library/LaunchAgents", label + ".plist"),
+  ],
+  { encoding: "utf8" },
+).stdout.trim();
+if (served && realpathSync(served) !== realpathSync(root))
+  fail(
+    `The service runs from ${served}; merge this branch there and deploy from it.`,
+  );
 const dirty = step("Working tree", "git", [
   "status",
   "--porcelain",

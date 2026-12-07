@@ -11,3 +11,5 @@ output/
 *.tsbuildinfo
 next-env.d.ts
 extension/dist/
+
+.worktrees/

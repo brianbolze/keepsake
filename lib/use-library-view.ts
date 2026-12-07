@@ -19,6 +19,8 @@ interface ViewState {
   group: string;
   view: string;
   pages: number;
+  // Pages shown in each group when grouped, by group name; absent means one.
+  groupPages: Record<string, number>;
   closed: string[];
 }
 type ViewChange =
@@ -33,6 +35,7 @@ const initial: ViewState = {
   group: "none",
   view: "grid",
   pages: 1,
+  groupPages: {},
   closed: [],
 };
 // Any change to what is being browsed starts again from the first page, unless it says otherwise.
@@ -40,6 +43,7 @@ function reducer(state: ViewState, change: ViewChange): ViewState {
   return {
     ...state,
     pages: 1,
+    groupPages: {},
     ...(typeof change === "function" ? change(state) : change),
   };
 }
@@ -58,15 +62,26 @@ export function useLibraryView() {
       setSort: (sort: string | null) => change({ sort: sort || "posted-new" }),
       setGroup: (group: string | null) =>
         change({ group: group || "none", closed: [] }),
-      setView: (view: string) => change((s) => ({ view, pages: s.pages })),
+      setView: (view: string) =>
+        change((s) => ({ view, pages: s.pages, groupPages: s.groupPages })),
       toggleGroup: (name: string) =>
         change((s) => ({
           pages: s.pages,
+          groupPages: s.groupPages,
           closed: s.closed.includes(name)
             ? s.closed.filter((other) => other !== name)
             : [...s.closed, name],
         })),
       showMore: () => change((s) => ({ pages: s.pages + 1 })),
+      // Grows one group, leaving the others (and the ungrouped page count) alone.
+      showMoreIn: (name: string) =>
+        change((s) => ({
+          pages: s.pages,
+          groupPages: {
+            ...s.groupPages,
+            [name]: (s.groupPages[name] ?? 1) + 1,
+          },
+        })),
       reset: () =>
         change({ query: "", asked: "", kind: "all", filters: noFilters }),
     }),
@@ -75,7 +90,8 @@ export function useLibraryView() {
   return {
     ...state,
     ...actions,
-    visible: state.pages * (state.group === "none" ? 60 : 12),
+    visible: state.pages * 60,
+    visibleIn: (name: string) => (state.groupPages[name] ?? 1) * 12,
   };
 }
 

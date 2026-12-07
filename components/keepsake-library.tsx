@@ -182,6 +182,29 @@ function ItemCard({
     </Card>
   );
 }
+// The end of a list that has more to show: loads the next page as it nears the
+// viewport, with the button kept for keyboards and as a fallback.
+function LoadMore({
+  onMore,
+  shown,
+  total,
+  label,
+}: {
+  onMore: () => void;
+  shown: number;
+  total: number;
+  label: string;
+}) {
+  const ref = useWhenNear<HTMLDivElement>(onMore, { key: `${shown}:${total}` });
+  return (
+    <div className="more" ref={ref}>
+      <Button variant="outline" onClick={onMore}>
+        {label}
+      </Button>
+    </div>
+  );
+}
+
 export function KeepsakeLibrary() {
   const ui = useLibraryView();
   const { query, kind, filters, sort, group, view, visible, closed } = ui;
@@ -234,13 +257,6 @@ export function KeepsakeLibrary() {
     [items, kind, filters, activeQuery, sort],
   );
   const groups = useMemo(() => groupItems(results, group), [results, group]);
-  const hasMore = groups.some(({ items: members }) => members.length > visible);
-  // Ungrouped, reaching the bottom loads the next page. Grouped, "more" grows every
-  // group above the fold at once, so that stays an explicit click.
-  const moreRef = useWhenNear<HTMLDivElement>(ui.showMore, {
-    enabled: hasMore && group === "none",
-    key: `${visible}:${results.length}`,
-  });
   // The topic is shown as the page heading, so it isn't repeated as a chip.
   const chipFilters = Object.entries(filters).filter(
     ([key, value]) => value !== "all" && key !== "topic",
@@ -614,29 +630,42 @@ export function KeepsakeLibrary() {
                     <small>{members.length}</small>
                   </button>
                   {!closed.includes(name) && (
-                    <div className={`cards ${view}`}>
-                      {members.slice(0, visible).map((item, index) => (
-                        <ItemCard
-                          key={item.id}
-                          item={item}
-                          index={index}
-                          list={view === "list"}
-                          onOpen={setSelected}
+                    <>
+                      <div className={`cards ${view}`}>
+                        {members
+                          .slice(0, ui.visibleIn(name))
+                          .map((item, index) => (
+                            <ItemCard
+                              key={item.id}
+                              item={item}
+                              index={index}
+                              list={view === "list"}
+                              onOpen={setSelected}
+                            />
+                          ))}
+                      </div>
+                      {members.length > ui.visibleIn(name) && (
+                        <LoadMore
+                          onMore={() => ui.showMoreIn(name)}
+                          shown={ui.visibleIn(name)}
+                          total={members.length}
+                          label={`Show more in ${capitalize(name)}`}
                         />
-                      ))}
-                    </div>
+                      )}
+                    </>
                   )}
                 </section>
               ),
             )}
           </div>
         )}
-        {hasMore && (
-          <div className="more" ref={moreRef}>
-            <Button variant="outline" onClick={ui.showMore}>
-              Show more{group !== "none" ? " in each group" : ""}
-            </Button>
-          </div>
+        {group === "none" && results.length > visible && (
+          <LoadMore
+            onMore={ui.showMore}
+            shown={visible}
+            total={results.length}
+            label="Show more"
+          />
         )}
         <footer>
           <span>Your library is stored on this Mac.</span>
