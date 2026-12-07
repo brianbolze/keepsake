@@ -16,6 +16,7 @@
     "mcp": "node src/cli.ts mcp",
     "format:check": "prettier --check src extension test scripts examples docs app components lib next.config.ts postcss.config.json tsconfig*.json components.json package.json config.example.json README.md AGENTS.md",
     "dev": "KEEPSAKE_DEV=1 node src/cli.ts serve",
+    "deploy": "node scripts/deploy.ts",
     "build": "npm run build:extension && next build --webpack",
     "build:extension": "node scripts/build-extension.ts",
     "pretest": "npm run build:extension",

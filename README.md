@@ -91,6 +91,7 @@ Runaway-download guards are 100 MiB per image, 4 GiB per video and 200 GiB overa
 ## Optional extras
 
 - **Start at login (macOS).** `node scripts/service.ts install` installs a login service; `status` checks it and `uninstall` removes it, preserving your library.
+- **Update the running service.** `npm run deploy` checks, pushes and rebuilds committed work, restarts the login service, and confirms the new build is live, including at `remoteHost` from `config.json` if set. `--skip-checks` and `--no-push` skip those steps.
 - **Reach the library from your other devices.** Set `remoteHost` in `config.json` to a name served by `tailscale serve`. The socket stays bound to loopback.
 - **Tag saves by what they show.** `examples/annotate/` is a worked example of an agent pass that looks at each save's images and video frames and writes curated tags and a short description, applied with `node src/cli.ts tag-apply <file>`. It needs `ffmpeg` and a coding agent; its vocabulary is one person's taxonomy, meant to be edited.
 

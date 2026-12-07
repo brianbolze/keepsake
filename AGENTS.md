@@ -3,6 +3,7 @@
 Local personal resource index. Read README.md for setup and scope. Node 24+. The library is Next.js with shadcn components; the local API remains Node/SQLite. Tests use jsdom and Node HTTP.
 
 - Run `npm run typecheck`, `npm test`, and `npm run format:check` after code changes.
+- To ship to the running library (and its public host, if configured): commit, then `npm run deploy`. It refuses uncommitted changes, runs the checks, pushes, rebuilds, restarts the login service and confirms the new build is served. Don't rebuild or restart by hand.
 - Capture correctness and durability matter more than completeness. Preserve source text and provenance; never silently drop queued saves or resurrect a newer removed signal from an older event.
 - Store credentials only server-side. Read only `TYPESAFE_API_KEY` (or the older `TYPESAFE_API_KEY_PLAYGROUND`) from the configured env file. Never print keys or pairing tokens in logs.
 - Jev calls use one persistent SQLite usage ledger with a $20 cumulative cap. Do not reset the ledger or bypass it. Output tokens are free at the pinned model’s documented rate; reserve before dispatch.
