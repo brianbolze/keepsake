@@ -8,7 +8,8 @@ interface PreparedMedia {
   error?: string;
 }
 // Build a run folder for the annotation pass: one folder per save with item.json, downscaled images and
-// a 4-frame contact sheet per video, plus shard lists for parallel agents.
+// a 4-frame contact sheet per video, shard lists for parallel agents, and the owner's own tagging
+// as examples to follow (owner-tags.ts).
 // Usage: node examples/annotate/prep.ts [--count] [--all] [--ids=a,b] [--shard-size=30]
 // Default selection: active, non-demo saves that have no description yet and whose videos have
 // downloaded (or that are over a day old).
@@ -17,6 +18,7 @@ import { mkdirSync, writeFileSync, existsSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { join, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { OWNER_TAGS, ownerTags } from "./owner-tags.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const DATA = resolve(process.env.KEEPSAKE_DATA_DIR || join(root, "data"));
@@ -27,15 +29,18 @@ const only = arg("ids")?.split(",");
 const shardSize = Number(arg("shard-size") || 30);
 
 const db = new DatabaseSync(join(DATA, "keepsake.sqlite"), { readOnly: true });
-const items = db
+// Everything the owner still has saved: the pool their tagging examples come from.
+const library = db
   .prepare("select body from items")
   .all()
   .map((r) => JSON.parse(r.body as string) as Item)
   .filter(
     (i) =>
       i.source !== "demo" && Object.values(i.signals).some((s) => s?.active),
-  )
-  .filter((i) => (only ? only.includes(i.id) : all || !i.description));
+  );
+const items = library.filter((i) =>
+  only ? only.includes(i.id) : all || !i.description,
+);
 
 // A save whose video is still downloading would be described from text alone and then never revisited,
 // so the default selection waits for it. After MEDIA_GRACE_HOURS it is annotated anyway (flagged media-missing).
@@ -83,6 +88,7 @@ for (const d of ["items", "shards", "proposals"])
   mkdirSync(join(run, d), { recursive: true });
 writeFileSync(join(run, "notes.md"), "");
 writeFileSync(join(run, "newtags.txt"), "");
+writeFileSync(join(run, OWNER_TAGS), ownerTags(library));
 
 const sh = (cmd: string, args: string[]) =>
   execFileSync(cmd, args, { stdio: ["ignore", "pipe", "pipe"] });

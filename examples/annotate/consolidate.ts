@@ -6,19 +6,17 @@ interface Proposal {
   flags?: string[];
 }
 // Merge <runDir>/proposals/*.jsonl into <runDir>/apply.jsonl for `node src/cli.ts tag-apply`.
-// The last line per id wins. Spellings are unified to VOCAB.md, group tags are added from the UI-pattern
-// lines, and tags outside the vocabulary are kept only when they are proper nouns or coined by 2+ saves.
+// The last line per id wins. Spellings are unified to the vocabulary (VOCAB.md plus the owner's own tags
+// for this run), group tags are added from the UI-pattern lines, and tags outside the vocabulary are kept
+// only when they are proper nouns or coined by 2+ saves.
 // Usage: node examples/annotate/consolidate.ts <runDir>
-import { readFileSync, writeFileSync, readdirSync } from "node:fs";
+import { readFileSync, writeFileSync, readdirSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { OWNER_TAGS } from "./owner-tags.ts";
 
 const run = process.argv[2];
 if (!run) throw new Error("usage: node consolidate.ts <runDir>");
-const vocab = readFileSync(
-  join(dirname(fileURLToPath(import.meta.url)), "VOCAB.md"),
-  "utf8",
-);
 const GROUPS = [
   "overlays",
   "data display",
@@ -30,22 +28,32 @@ const GROUPS = [
   "motion",
   "AI interface",
 ];
+// Every tag listed in a file in VOCAB.md's format, with its group when the line names one.
+function tagLists(file: string) {
+  const tags: { tag: string; group?: string }[] = [];
+  let rules = false;
+  for (const line of existsSync(file)
+    ? readFileSync(file, "utf8").split("\n")
+    : []) {
+    if (line.startsWith("#")) rules = line.startsWith("## Rules");
+    if (rules || !line.trim() || /^[#>]/.test(line)) continue;
+    const group = GROUPS.find((g) => line.startsWith(`- ${g}: `));
+    for (const tag of (group ? line.slice(group.length + 4) : line).split(","))
+      if (tag.trim()) tags.push({ tag: tag.trim(), group });
+  }
+  return tags;
+}
 const groupOf: Record<string, string> = {};
 const known = new Set<string>();
-let rules = false;
-for (const line of vocab.split("\n")) {
-  if (line.startsWith("#")) rules = line.startsWith("## Rules");
-  if (rules || !line.trim() || /^[#>]/.test(line)) continue;
-  const group = GROUPS.find((g) => line.startsWith(`- ${g}: `));
-  const list = (group ? line.slice(group.length + 4) : line)
-    .split(",")
-    .map((t) => t.trim())
-    .filter(Boolean);
-  for (const t of list) {
-    known.add(t);
-    if (group && t !== group) groupOf[t] = group;
-  }
+for (const { tag, group } of tagLists(
+  join(dirname(fileURLToPath(import.meta.url)), "VOCAB.md"),
+)) {
+  known.add(tag);
+  if (group && tag !== group) groupOf[tag] = group;
 }
+// The owner's own tags are vocabulary too, in their spelling, however few saves carry them.
+const owner = new Set(tagLists(join(run, OWNER_TAGS)).map((t) => t.tag));
+for (const tag of owner) known.add(tag);
 
 const props = new Map<string, Proposal>();
 let badLines = 0;
@@ -88,6 +96,7 @@ for (const j of props.values()) {
 const proper = (t: string) => /^[A-Z0-9]/.test(t) || /[.\/]/.test(t);
 const dropped = new Set();
 const flags: Record<string, number> = {};
+const ownerTagged: Record<string, number> = {};
 for (const s of stage) {
   s.add = s.add.filter(
     (t) => known.has(t) || proper(t) || coined[t] > 1 || !dropped.add(t),
@@ -95,6 +104,8 @@ for (const s of stage) {
   s.add = [...new Set([...s.add, ...s.add.map((t) => groupOf[t])])].filter(
     Boolean,
   );
+  for (const t of s.add)
+    if (owner.has(t)) ownerTagged[t] = (ownerTagged[t] || 0) + 1;
   for (const f of s.flags || []) flags[f] = (flags[f] || 0) + 1;
   delete s.flags;
 }
@@ -112,6 +123,7 @@ console.log(
       noTags: stage.filter((s) => !s.add.length).map((s) => s.id),
       coinedKept: Object.keys(coined).filter((t) => !dropped.has(t)),
       coinedDropped: [...dropped],
+      ownerTagged,
       flags,
       applyFile: join(run, "apply.jsonl"),
     },
