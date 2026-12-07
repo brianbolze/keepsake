@@ -74,3 +74,48 @@ test("the merge keeps the owner's tags in their spelling, even on a single save"
     ["Swipe File", "popover", "overlays"],
   );
 });
+
+test("spreading gives an annotated save the owner's tags and nothing else", () => {
+  const run = temp("spread");
+  const item = (id, tags) => {
+    mkdirSync(join(run, "items", id), { recursive: true });
+    writeFileSync(
+      join(run, "items", id, "item.json"),
+      JSON.stringify({
+        tags,
+        keep: { add: ["popover", "overlays", "odd one"], remove: ["React"] },
+      }),
+    );
+  };
+  item("a1", ["popover", "overlays"]);
+  item("a2", ["popover", "overlays", "Swipe File"]);
+  item("a3", ["popover", "overlays"]);
+  mkdirSync(join(run, "proposals"));
+  writeFileSync(join(run, OWNER_TAGS), "Swipe File\n");
+  const emit = (lines) =>
+    execFileSync(
+      process.execPath,
+      ["examples/annotate/emit.ts", run, "shard-01"],
+      { input: lines.map((l) => JSON.stringify(l)).join("\n") },
+    );
+  // No description is asked of a save that already has one, and a batch goes in one call.
+  emit([
+    { id: "a1", add: ["swipe file", "dashboard"] },
+    { id: "a2", add: ["Swipe File"] },
+    { id: "a3", add: [] },
+  ]);
+  const report = JSON.parse(
+    execFileSync(process.execPath, ["examples/annotate/consolidate.ts", run], {
+      encoding: "utf8",
+    }),
+  );
+  assert.deepEqual(report.ownerTagged, { "Swipe File": 1 });
+  assert.equal(report.unchanged, 2);
+  assert.deepEqual(report.missing, []);
+  assert.deepEqual(JSON.parse(readFileSync(join(run, "apply.jsonl"), "utf8")), {
+    id: "a1",
+    // Tags an earlier run kept are carried through untouched, coined ones included.
+    add: ["popover", "overlays", "odd one", "Swipe File"],
+    remove: ["React"],
+  });
+});

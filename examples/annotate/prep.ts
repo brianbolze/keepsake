@@ -10,14 +10,18 @@ interface PreparedMedia {
 // Build a run folder for the annotation pass: one folder per save with item.json, downscaled images and
 // a 4-frame contact sheet per video, shard lists for parallel agents, and the owner's own tagging
 // as examples to follow (owner-tags.ts).
-// Usage: node examples/annotate/prep.ts [--count] [--all] [--ids=a,b] [--shard-size=30]
+// Usage: node examples/annotate/prep.ts [--count] [--all] [--spread] [--ids=a,b] [--shard-size=30]
 // Default selection: active, non-demo saves that have no description yet and whose videos have
 // downloaded (or that are over a day old).
+// --spread selects the saves already annotated instead, to give them the owner's tags (SPREAD.md).
+// Those are judged from their description, so no media is prepared and `keep` carries their curated
+// tags through the merge.
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync, writeFileSync, existsSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { join, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { effectiveTags } from "../../src/store.ts";
 import { OWNER_TAGS, ownerTags } from "./owner-tags.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -25,8 +29,9 @@ const DATA = resolve(process.env.KEEPSAKE_DATA_DIR || join(root, "data"));
 const arg = (name: string) =>
   process.argv.find((a) => a.startsWith(`--${name}=`))?.split("=")[1];
 const all = process.argv.includes("--all");
+const spread = process.argv.includes("--spread");
 const only = arg("ids")?.split(",");
-const shardSize = Number(arg("shard-size") || 30);
+const shardSize = Number(arg("shard-size") || (spread ? 60 : 30));
 
 const db = new DatabaseSync(join(DATA, "keepsake.sqlite"), { readOnly: true });
 // Everything the owner still has saved: the pool their tagging examples come from.
@@ -39,7 +44,7 @@ const library = db
       i.source !== "demo" && Object.values(i.signals).some((s) => s?.active),
   );
 const items = library.filter((i) =>
-  only ? only.includes(i.id) : all || !i.description,
+  only ? only.includes(i.id) : spread ? !!i.description : all || !i.description,
 );
 
 // A save whose video is still downloading would be described from text alone and then never revisited,
@@ -54,6 +59,7 @@ const videoMissing = (i: Item) =>
 const isWaiting = (i: Item) =>
   !only &&
   !all &&
+  !spread &&
   (i.mediaResolvePending || videoMissing(i)) &&
   Date.now() - Date.parse(i.createdAt) < MEDIA_GRACE_HOURS * 3_600_000;
 const waitingForMedia = items.filter(isWaiting).length;
@@ -156,7 +162,7 @@ for (const item of items) {
   const media: PreparedMedia[] = [];
   const seen: { n: number; sig: Buffer }[] = [];
   let weight = 0.5;
-  for (const [k, m] of (item.media || []).entries()) {
+  for (const [k, m] of (spread ? [] : item.media || []).entries()) {
     const entry: PreparedMedia = { n: k + 1, type: m.type, alt: m.alt || "" };
     const src = m.local ? join(DATA, m.local.replace(/^\//, "")) : null;
     const out = join(dir, `m${k + 1}.jpg`);
@@ -248,6 +254,14 @@ for (const item of items) {
         category: item.classification?.category || null,
         scope: item.scope || null,
         media,
+        ...(spread && {
+          description: item.description?.text || null,
+          tags: effectiveTags(item),
+          keep: {
+            add: item.tagEdits?.add || [],
+            remove: item.tagEdits?.remove || [],
+          },
+        }),
       },
       null,
       1,

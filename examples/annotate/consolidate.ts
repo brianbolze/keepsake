@@ -2,13 +2,15 @@ interface Proposal {
   id: string;
   add: string[];
   remove?: string[];
-  description: string;
+  description?: string;
   flags?: string[];
 }
 // Merge <runDir>/proposals/*.jsonl into <runDir>/apply.jsonl for `node src/cli.ts tag-apply`.
 // The last line per id wins. Spellings are unified to the vocabulary (VOCAB.md plus the owner's own tags
 // for this run), group tags are added from the UI-pattern lines, and tags outside the vocabulary are kept
 // only when they are proper nouns or coined by 2+ saves.
+// A save prepared with --spread (its item.json has `keep`) only gains the owner's tags: its curated tags
+// are carried through, since tag-apply replaces them, and it is left out when it gains nothing.
 // Usage: node examples/annotate/consolidate.ts <runDir>
 import { readFileSync, writeFileSync, readdirSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
@@ -77,19 +79,36 @@ for (const t of known) canon[key(t)] = t;
 const norm = (t: string) => canon[key(t.trim())] || t.trim();
 const coined: Record<string, number> = {};
 const stage: Proposal[] = [];
+// Saves that only gain the owner's tags. They skip the vocabulary checks below: what an earlier
+// run kept stays kept.
+const spread: Proposal[] = [];
+let unchanged = 0;
 for (const j of props.values()) {
-  const inferred =
-    JSON.parse(readFileSync(join(run, "items", j.id, "item.json"), "utf8"))
-      .inferredTags || [];
-  const add = [...new Set(j.add.map(norm))].filter(
-    (t) => !inferred.includes(t),
+  const item = JSON.parse(
+    readFileSync(join(run, "items", j.id, "item.json"), "utf8"),
   );
+  const proposed = [...new Set(j.add.map(norm))];
+  if (item.keep) {
+    const gained = proposed.filter(
+      (t) => owner.has(t) && !item.tags.includes(t),
+    );
+    if (gained.length)
+      spread.push({
+        id: j.id,
+        ...item.keep,
+        add: [...item.keep.add, ...gained],
+      });
+    else unchanged++;
+    continue;
+  }
+  const inferred = item.inferredTags || [];
+  const add = proposed.filter((t) => !inferred.includes(t));
   for (const t of add) if (!known.has(t)) coined[t] = (coined[t] || 0) + 1;
   stage.push({
     id: j.id,
     add,
     remove: (j.remove || []).filter((t) => inferred.includes(t)),
-    description: j.description.trim(),
+    description: j.description!.trim(),
     flags: j.flags || [],
   });
 }
@@ -104,20 +123,23 @@ for (const s of stage) {
   s.add = [...new Set([...s.add, ...s.add.map((t) => groupOf[t])])].filter(
     Boolean,
   );
-  for (const t of s.add)
-    if (owner.has(t)) ownerTagged[t] = (ownerTagged[t] || 0) + 1;
   for (const f of s.flags || []) flags[f] = (flags[f] || 0) + 1;
   delete s.flags;
 }
+const lines = [...stage, ...spread];
+for (const { add } of lines)
+  for (const t of add)
+    if (owner.has(t)) ownerTagged[t] = (ownerTagged[t] || 0) + 1;
 writeFileSync(
   join(run, "apply.jsonl"),
-  stage.map((s) => JSON.stringify(s)).join("\n") + (stage.length ? "\n" : ""),
+  lines.map((line) => JSON.stringify(line) + "\n").join(""),
 );
 const expected = readdirSync(join(run, "items"));
 console.log(
   JSON.stringify(
     {
-      items: stage.length,
+      items: lines.length,
+      unchanged,
       missing: expected.filter((id) => !props.has(id)),
       badLines,
       noTags: stage.filter((s) => !s.add.length).map((s) => s.id),

@@ -1,6 +1,6 @@
 ---
 name: keepsake-annotate
-description: Tag and describe new Keepsake saves by looking at their images and videos, so the library is searchable by what a save shows (UI patterns, tools, style). Use for the scheduled annotation run, or when the user asks to tag, describe, re-annotate, or "catch up" their Keepsake library.
+description: Tag and describe new Keepsake saves by looking at their images and videos, so the library is searchable by what a save shows (UI patterns, tools, style), and apply the user's own tags the way they do. Use for the scheduled annotation run, or when the user asks to tag, describe, re-annotate, or "catch up" their Keepsake library, or to spread or backfill their own tags across existing saves.
 ---
 
 # Keepsake annotate
@@ -62,6 +62,21 @@ little to do. Most scheduled runs should end at this check, so do not read other
 5. **Report and clean up.** Tell the user: saves annotated, which of their own tags were applied and to how many saves,
    flag counts, coined tags, and anything in `<runDir>/notes.md` worth acting on. Then delete run folders older than the newest two (`data/annotate/` is disposable; the database is not).
 
+## Spreading the owner's tags
+
+New saves pick up the owner's tags in the steps above. To give them to the saves already annotated (when the user asks
+to "spread" or "backfill" their tags, or has just made a new tag), run the same steps with these differences. Never
+do this in a scheduled run.
+
+1. **Prepare.** `node examples/annotate/prep.ts --spread` (with `--ids=a,b` to limit it). Read `<runDir>/owner-tags.md`
+   first: if the owner has not tagged anything by hand, there is nothing to spread; say so and stop.
+2. **Annotate.** Same parallel Sonnet agents, with `examples/annotate/SPREAD.md` in the brief in place of `GUIDE.md` and
+   `VOCAB.md`. It is text only: about 150 tokens a save plus the owner's examples per shard.
+3. **Merge.** `consolidate.ts` writes a line only for a save that gains one of the owner's tags, with its existing
+   curated tags carried through, and reports the rest as `unchanged`. Check `ownerTagged` against the examples, and tell
+   the user the counts before applying if a tag would land on more than a quarter of the library.
+4. **Apply and report** as in steps 4 and 5. Descriptions are not touched.
+
 ## Why it is built this way
 
 - **Agents propose, one process writes.** Sub-agents never touch the database. A single `tag-apply` after a backup
@@ -87,7 +102,7 @@ asking the user: old saves keep the old spelling.
 ## Known limits
 
 - A video is judged from 4 frames. Long videos and motion details are flagged `long-video`, not understood.
-- The owner's tags reach new saves only. Saves annotated before a tag existed keep their tags until re-annotated (`--ids` or `--all`).
+- A spread judges saves by their description, not their media, and uses the curated tags read at prepare time: apply it before starting another run.
 - Agents see the owner's examples as text (title and description), not their media, so a tag about pure visual taste transfers less well.
 - Replies and quote posts are saved without their parent, so some saves stay `no-context`.
 - Descriptions are text derived from the user's media and are sent to TypeSafe during semantic search, under Keepsake's existing budget cap.
