@@ -82,6 +82,12 @@ const stage: Proposal[] = [];
 // Saves that only gain the owner's tags. They skip the vocabulary checks below: what an earlier
 // run kept stays kept.
 const spread: Proposal[] = [];
+// How many saves gain each of the owner's tags in this run.
+const ownerTagged: Record<string, number> = {};
+const countOwner = (tags: string[]) => {
+  for (const t of tags)
+    if (owner.has(t)) ownerTagged[t] = (ownerTagged[t] || 0) + 1;
+};
 let unchanged = 0;
 for (const j of props.values()) {
   const item = JSON.parse(
@@ -92,6 +98,7 @@ for (const j of props.values()) {
     const gained = proposed.filter(
       (t) => owner.has(t) && !item.tags.includes(t),
     );
+    countOwner(gained);
     if (gained.length)
       spread.push({
         id: j.id,
@@ -115,7 +122,6 @@ for (const j of props.values()) {
 const proper = (t: string) => /^[A-Z0-9]/.test(t) || /[.\/]/.test(t);
 const dropped = new Set();
 const flags: Record<string, number> = {};
-const ownerTagged: Record<string, number> = {};
 for (const s of stage) {
   s.add = s.add.filter(
     (t) => known.has(t) || proper(t) || coined[t] > 1 || !dropped.add(t),
@@ -123,13 +129,11 @@ for (const s of stage) {
   s.add = [...new Set([...s.add, ...s.add.map((t) => groupOf[t])])].filter(
     Boolean,
   );
+  countOwner(s.add);
   for (const f of s.flags || []) flags[f] = (flags[f] || 0) + 1;
   delete s.flags;
 }
 const lines = [...stage, ...spread];
-for (const { add } of lines)
-  for (const t of add)
-    if (owner.has(t)) ownerTagged[t] = (ownerTagged[t] || 0) + 1;
 writeFileSync(
   join(run, "apply.jsonl"),
   lines.map((line) => JSON.stringify(line) + "\n").join(""),

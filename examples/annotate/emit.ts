@@ -37,11 +37,12 @@ function check(j: Proposal) {
   )
     fail("add must be an array of tags (<= 40 chars each)");
   if (j.add.length > 10) fail("too many tags (max 10): keep the most findable");
+  // A save being given the owner's tags (prep.ts --spread) keeps the description it has, and the
+  // owner may use any name, a group's included. The merge lets only their tags through.
+  if (JSON.parse(readFileSync(file, "utf8")).keep) return;
   const bad = j.add.filter((t) => forbidden.includes(t));
   if (bad.length) fail("don't add group/forbidden tags: " + bad.join(", "));
   if (!Array.isArray(j.remove ?? [])) fail("remove must be an array");
-  // A save being given the owner's tags (prep.ts --spread) keeps the description it has.
-  if (JSON.parse(readFileSync(file, "utf8")).keep) return;
   if (typeof j.description !== "string" || j.description.trim().length < 40)
     return fail("description missing or too short");
   if (j.description.length > 800)
